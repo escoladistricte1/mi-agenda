@@ -31,6 +31,8 @@ section,aside{background:var(--paper);border-radius:14px;padding:14px;border-top
 .day.out{opacity:.45}.day.today span:first-child{font-weight:800;color:var(--acc)}
 .day.sel{box-shadow:0 0 0 2px var(--acc)}
 .day.vac{background:color-mix(in srgb,#16a34a 20%,var(--paper))}
+table{width:100%;border-collapse:collapse;table-layout:fixed;min-width:560px}
+td,th{border:1px solid var(--line);padding:4px;vertical-align:top;font-size:13px}
 .chip{font-size:12px;border-left:4px solid;padding-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .week .chip{white-space:normal}
 @media(max-width:600px){.day{min-height:56px}.chip{font-size:0;height:4px;border-left:0;border-top:4px solid}.week.cal{grid-template-columns:1fr}.week b{display:none}.week .day{min-height:0}.week .chip{font-size:13px;height:auto;border-top:0;border-left:4px solid}}
@@ -61,14 +63,25 @@ form{display:grid;gap:6px}
 <h1 class="grow">Agenda del profe</h1>
 <input id="q" type="search" placeholder="Buscar" aria-label="Buscar">
 <select id="fg" aria-label="Filtrar por grupo"></select>
-<button id="theme">Tema oscuro</button>
+<button id="hb">Horario</button><button id="theme">Tema oscuro</button>
 <button id="exp">Exportar copia</button>
 <button id="imp">Importar</button><input id="file" type="file" accept=".json" hidden>
 <button id="print">Imprimir</button>
 <button id="out">Cerrar sesión</button><small id="state" role="status"></small>
 </header>
 <main>
-<section>
+<section id="hs" hidden>
+<h2>Horario semanal</h2>
+<p class="empty">Se repite cada semana en el calendario y desaparece en vacaciones y festivos.</p>
+<div id="hgrid" style="overflow-x:auto"></div>
+<form id="hf">
+<div class="row"><label><input type="checkbox" class="hd" value="1"> Lun</label><label><input type="checkbox" class="hd" value="2"> Mar</label><label><input type="checkbox" class="hd" value="3"> Mié</label><label><input type="checkbox" class="hd" value="4"> Jue</label><label><input type="checkbox" class="hd" value="5"> Vie</label></div>
+<div class="row"><input id="ht" class="grow" placeholder="Materia" aria-label="Materia"><input id="hg" class="grow" list="groups" placeholder="Grupo" aria-label="Grupo"></div>
+<div class="row"><label class="grow">Inicio <input id="hh" type="time"></label><label class="grow">Fin <input id="he" type="time"></label><input id="ha" class="grow" placeholder="Aula" aria-label="Aula"></div>
+<div class="row"><button class="pri grow" id="hsave">Añadir al horario</button><button type="button" id="hcancel" hidden>Cancelar</button><button type="button" id="hdel" hidden>Quitar</button></div>
+</form>
+</section>
+<section id="cs">
 <div class="row"><h2 class="grow" id="period"></h2><button id="vm">Mes</button><button id="vw">Semana</button><button id="vd">Día</button><button id="prev" aria-label="Anterior">‹</button><button id="now">Hoy</button><button id="next" aria-label="Siguiente">›</button></div>
 <div id="cal"></div>
 <ul id="found"></ul>
@@ -118,7 +131,10 @@ const cache=()=>uid&&store.set('agendaProfe:'+uid,JSON.stringify(data));
 const save=()=>{cache();render();sync()};
 const drop=(list,x)=>{data[list]=data[list].filter(i=>i!==x);data.gone.push(x.id)};
 const touch=x=>{x.p=Date.now()+Math.random()};
-const shown=()=>data.events.filter(e=>!$('fg').value||e.group===$('fg').value).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+const occ=k=>{const real=shown().filter(e=>on(e,k)),vac=real.some(e=>isVac(e.cat)),g=$('fg').value,wd=date(k).getDay();
+ const cls=vac?[]:data.events.filter(e=>e.wd===wd&&(!g||e.group===g)).map(e=>({...e,date:k,cat:'Clase',virtual:true}));
+ return[...real,...cls].sort((a,b)=>(a.start||'').localeCompare(b.start||''))};
+const shown=()=>data.events.filter(e=>!e.wd&&!$('fg').value||e.group===$('fg').value).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
 function reset(){edit=null;$('ef').reset();$('save').textContent='Añadir';$('cancel').hidden=true;toggleVac()}
 function toggleVac(){const v=isVac($('ec').value);$('ul').hidden=!v;$('rl').hidden=v||!!edit}
 function startEdit(ev){edit=ev;['t:title','c:cat','g:group','h:start','e:end','a:room','n:notes','u:until'].forEach(p=>{const[a,f]=p.split(':');$('e'+a).value=ev[f]||''});$('save').textContent='Guardar cambios';$('cancel').hidden=false;toggleVac();$('et').focus()}
@@ -139,19 +155,19 @@ function render(){
  cal.replaceChildren(...['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x=>el('b',x)));
  const all=shown();
  for(let i=0;i<(week?7:42);i++){
-  const d=add(first,i),k=key(d),b=btn(null,()=>go(k),fmt(k)),list=all.filter(e=>on(e,k)),max=week?99:3;
+  const d=add(first,i),k=key(d),b=btn(null,()=>go(k),fmt(k)),list=occ(k),max=week?99:3;
   b.className='day'+(list.some(e=>isVac(e.cat))?' vac':'')+(!week&&d.getMonth()!==view.getMonth()?' out':'')+(k===key(new Date())?' today':'')+(k===sel?' sel':'');
   b.append(el('span',d.getDate()));
   list.slice(0,max).forEach(e=>{const c=el('span',(e.start?e.start+' ':'')+e.title,'chip');c.style.borderColor=CATS[e.cat]||CATS.Otro;b.append(c)});
   if(list.length>max)b.append(el('small','+'+(list.length-max)));
   cal.append(b)}
- if(mode==='day'){cal.className='';const ul=el('ul'),L=all.filter(e=>on(e,sel));
+ if(mode==='day'){cal.className='';const ul=el('ul'),L=occ(sel);
   if(!L.length)ul.append(el('li','Día libre.','empty'));
   L.forEach(ev=>{const li=row(ev),t=el('b',ev.start?ev.start+(ev.end?' - '+ev.end:''):'Todo el día');t.style.minWidth='90px';li.prepend(t);ul.append(li)});
   cal.replaceChildren(ul)}
  $('title').textContent=fmt(sel,{weekday:'long',day:'numeric',month:'long'});
- const today=all.filter(e=>on(e,sel));
- $('events').replaceChildren(...today.map(ev=>{const li=row(ev);
+ const today=occ(sel);
+ $('events').replaceChildren(...today.map(ev=>{const li=row(ev);if(ev.virtual)return li;
   li.append(btn('✎',()=>startEdit(ev),'Editar'),
   btn('✕',()=>{if(confirm('¿Borrar "'+ev.title+'"?')){drop('events',ev);reset();save()}},'Borrar'));return li}));
  if(!today.length)$('events').append(el('li','Nada apuntado. Añade lo que necesites abajo.','empty'));
@@ -164,6 +180,7 @@ function render(){
  const res=q?all.filter(e=>[e.title,e.group,e.notes,e.cat].join(' ').toLowerCase().includes(q)):[];
  $('found').replaceChildren(...res.map(e=>{const li=row(e,true);li.append(btn('Ver',()=>go(e.date)));return li}));
  if(q&&!res.length)$('found').append(el('li','Sin resultados.','empty'));
+ renderH();
 }
 $('ef').onsubmit=e=>{e.preventDefault();
  const v={title:$('et').value.trim(),cat:$('ec').value,group:$('eg').value.trim(),start:$('eh').value,end:$('ee').value,room:$('ea').value.trim(),notes:$('en').value.trim(),until:isVac($('ec').value)?$('eu').value:''};
@@ -190,6 +207,30 @@ $('file').onchange=async()=>{try{const d=JSON.parse(await $('file').files[0].tex
   data.gone.push(...[...data.events,...data.tasks].map(x=>x.id));
   const fresh=x=>({...x,id:uuid(),p:Date.now()});
   data.events=d.events.map(fresh);data.tasks=d.tasks.map(fresh);reset();save()}}catch(e){alert('El archivo no es una copia válida.')}$('file').value=''};
+let hEdit=null;
+function hReset(){hEdit=null;$('hf').reset();$('hsave').textContent='Añadir al horario';$('hcancel').hidden=true;$('hdel').hidden=true}
+function hPick(e){hEdit=e;$('ht').value=e.title;$('hg').value=e.group||'';$('hh').value=e.start;$('he').value=e.end||'';$('ha').value=e.room||'';
+ document.querySelectorAll('.hd').forEach(c=>c.checked=+c.value===e.wd);$('hsave').textContent='Guardar cambios';$('hcancel').hidden=false;$('hdel').hidden=false;$('ht').focus()}
+function renderH(){
+ const sl=data.events.filter(e=>e.wd),rows=[...new Set(sl.map(e=>e.start+'|'+(e.end||'')))].sort();
+ const t=el('table'),hd=el('tr');hd.append(el('th',''),...['Lun','Mar','Mié','Jue','Vie'].map(d=>el('th',d)));t.append(hd);
+ rows.forEach(r=>{const[s,en]=r.split('|'),tr=el('tr');tr.append(el('th',s+(en?' - '+en:'')));
+  for(let d=1;d<=5;d++){const td=el('td');
+   sl.filter(e=>e.wd===d&&e.start===s&&(e.end||'')===en).forEach(e=>{const b=btn([e.title,e.group,e.room].filter(Boolean).join(' · '),()=>hPick(e));b.className='chip';b.style.cssText='border:0;border-left:4px solid '+CATS.Clase+';white-space:normal;width:100%;text-align:left;margin-bottom:3px';td.append(b)});
+   tr.append(td)}
+  t.append(tr)});
+ $('hgrid').replaceChildren(sl.length?t:el('p','Todavía no hay horario. Añade tu primera clase.','empty'))}
+$('hf').onsubmit=ev=>{ev.preventDefault();
+ const days=[...document.querySelectorAll('.hd:checked')].map(c=>+c.value);
+ const v={title:$('ht').value.trim(),group:$('hg').value.trim(),start:$('hh').value,end:$('he').value,room:$('ha').value.trim()};
+ if(!v.title||!v.start||!days.length)return alert('Pon la materia, la hora de inicio y al menos un día.');
+ if(v.end&&v.end<v.start)return alert('La hora de fin es anterior a la de inicio.');
+ if(hEdit){const x=data.events.find(i=>i.id===hEdit.id);if(x){Object.assign(x,v,{wd:days[0]});touch(x)}}
+ else days.forEach(d=>data.events.push({...v,wd:d,id:uuid(),p:Date.now()}));
+ hReset();save()};
+$('hcancel').onclick=hReset;
+$('hdel').onclick=()=>{if(hEdit&&confirm('¿Quitar esta clase del horario?')){drop('events',hEdit);hReset();save()}};
+$('hb').onclick=()=>{const open=!$('hs').hidden;$('hs').hidden=open;$('cs').hidden=!open;$('hb').className=open?'':'on'};
 $('print').onclick=()=>print();
 const say=t=>$('msg').textContent=t;
 async function api(body){
