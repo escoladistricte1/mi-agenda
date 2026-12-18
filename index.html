@@ -45,6 +45,8 @@ td,th{border:1px solid var(--line);padding:4px;vertical-align:top;font-size:13px
 .col{position:relative;border-left:1px solid var(--line);background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% var(--H)}
 .col.vacd{background-color:color-mix(in srgb,#16a34a 18%,var(--paper))}
 .col.vacd small{padding:6px;text-align:center}
+.col .cellb{position:absolute;left:0;right:0;border:0;border-radius:0;background:transparent;padding:0;cursor:pointer}
+.col .cellb:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .blk{position:absolute;border:0;border-radius:6px;padding:4px 6px;font-size:12px;line-height:1.25;color:#14231f;overflow:hidden;text-align:left;cursor:pointer}
 .blk b{display:block}
 .now{position:absolute;left:0;right:0;height:2px;background:#e03131;z-index:2;pointer-events:none}
@@ -260,14 +262,13 @@ function loadExample(){
  [['6A','#ffc9c9'],['6B','#e6d3ff'],['6C','#bddbff']].forEach(([g,c])=>data.events.push({id:uuid(),p:Date.now(),gc:1,group:g,title:g,color:c}));
  for(const e of data.events)if(e.wd||e.gc)e.start=e.start&&e.start.padStart(5,'0');
  save()}
+function cells(col,wd,bs,H){for(let i=0;i<bs.length-1;i++){const b=btn(null,()=>hCell(wd,bs[i],bs[i+1]),'Añadir a las '+hm(bs[i]));b.className='cellb';b.style.top=i*H+'px';b.style.height=H+'px';col.append(b)}}
+function hCell(wd,s,e){hReset();document.querySelectorAll('.hd').forEach(c=>c.checked=+c.value===wd);$('hh').value=hm(s).padStart(5,'0');$('he').value=hm(e).padStart(5,'0');$('ht').scrollIntoView({block:'center'});$('ht').focus()}
 function renderH(){
  const sl=data.events.filter(e=>e.wd&&e.start);
- if(!sl.length){const b=btn('Cargar un horario de ejemplo',loadExample);b.className='pri';
-  $('hgrid').replaceChildren(el('p','Todavía no hay horario. Añade tu primera clase abajo o carga un ejemplo para ver cómo queda.','empty'),b);
-  $('hsub').textContent='Se repite cada semana y se salta vacaciones y festivos.';$('gcol').replaceChildren();return}
- const bs=[...new Set(sl.flatMap(e=>[Math.round(tm(e.start)*60)/60,Math.round(endOf(e)*60)/60]))].sort((a,b)=>a-b);
+ const bs=[...new Set([...sl.flatMap(e=>[Math.round(tm(e.start)*60)/60,Math.round(endOf(e)*60)/60]),...[9,10,11,12,13,14,15,16].filter(t=>!sl.some(e=>tm(e.start)<t&&t<endOf(e)))])].sort((a,b)=>a-b);
  const ix=t=>bs.findIndex(x=>Math.abs(x-t)<1e-6),H=48,n=bs.length-1;
- $('hsub').textContent='Jornada '+hm(bs[0])+' - '+hm(bs[n])+'. Se repite cada semana y se salta vacaciones y festivos.';
+ $('hsub').textContent=(sl.length?'Jornada '+hm(bs[0])+' - '+hm(bs[n])+'. Pulsa una clase para editarla o una casilla vacía para añadir. ':'Pulsa una casilla para añadir tu primera clase. ')+'Se repite cada semana y se salta vacaciones y festivos.';
  const mon=add(date(hwk),-(date(hwk).getDay()+6)%7),todayK=key(new Date()),days=[0,1,2,3,4].map(i=>add(mon,i));
  const head=el('div','','hr');head.append(el('div',''));
  days.forEach(d=>head.append(el('div',['Lu','Ma','Mi','Ju','Vi'][d.getDay()-1]+' '+d.getDate(),'hh'+(key(d)===todayK?' today':''))));
@@ -278,6 +279,7 @@ function renderH(){
  const vs=shown();
  days.forEach(d=>{const k=key(d),col=el('div','','col');col.style.height=n*H+'px';
   const vac=vs.find(e=>on(e,k)&&isVac(e.cat));
+  if(!vac)cells(col,d.getDay(),bs,H);
   if(vac)col.append(el('small',vac.title));
   else layout(sl.filter(e=>e.wd===d.getDay()).sort((a,b)=>tm(a.start)-tm(b.start))).forEach(({e,lane,lanes})=>{
    const b=btn(null,()=>hPick(e)),s=ix(tm(e.start)),f=ix(endOf(e)),bg=bcol(e);b.className='blk';b.title=e.start+(e.end?' - '+e.end:'');
@@ -292,6 +294,7 @@ function renderH(){
  const groups=[...new Set(sl.filter(e=>(e.type||'Clase')==='Clase'&&e.group).map(e=>e.group))].sort();
  [...new Set(sl.map(e=>e.type||'Clase'))].forEach(t=>{if(t!=='Clase')chip(t,TC[t])});
  groups.forEach(g=>chip(g,gcol(g)));
+ if(!sl.length)leg.append(btn('Cargar un horario de ejemplo',loadExample));
  $('hgrid').replaceChildren(w,leg);
  $('gcol').replaceChildren(...(groups.length?[el('small','Colores de los grupos:')]:[]),...groups.map(g=>{
   const l=el('label',g),c=el('input');c.type='color';c.value=gcol(g);c.ariaLabel='Color del grupo '+g;
