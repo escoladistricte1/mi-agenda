@@ -33,6 +33,21 @@ section,aside{background:var(--paper);border-radius:14px;padding:14px;border-top
 .day.vac{background:color-mix(in srgb,#16a34a 20%,var(--paper))}
 table{width:100%;border-collapse:collapse;table-layout:fixed;min-width:560px}
 td,th{border:1px solid var(--line);padding:4px;vertical-align:top;font-size:13px}
+.hw{min-width:560px}
+.hr{display:grid;grid-template-columns:48px repeat(5,minmax(0,1fr))}
+.hb{position:relative}
+.hh{text-align:center;padding:6px 0;font-weight:600;border-bottom:1px solid var(--line)}
+.hh.today{color:var(--acc)}
+.tl{position:relative;font-size:12px;color:var(--soft)}
+.tl span{position:absolute;right:6px}
+.col{position:relative;border-left:1px solid var(--line);background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% var(--H)}
+.col.vacd{background-color:color-mix(in srgb,#16a34a 18%,var(--paper))}
+.col.vacd small{padding:6px;text-align:center}
+.blk{position:absolute;border:0;border-radius:6px;padding:4px 6px;font-size:12px;line-height:1.25;color:#14231f;overflow:hidden;text-align:left;cursor:pointer}
+.blk b{display:block}
+.now{position:absolute;left:0;right:0;height:2px;background:#e03131;z-index:2;pointer-events:none}
+.now i{position:absolute;left:2px;top:-9px;background:#e03131;color:#fff;font:600 11px system-ui;border-radius:8px;padding:1px 6px}
+.lg{display:inline-block;border-radius:12px;padding:2px 10px;margin:8px 6px 0 0;font-size:12px;color:#14231f}
 .chip{font-size:12px;border-left:4px solid;padding-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .week .chip{white-space:normal}
 @media(max-width:600px){.day{min-height:56px}.chip{font-size:0;height:4px;border-left:0;border-top:4px solid}.week.cal{grid-template-columns:1fr}.week b{display:none}.week .day{min-height:0}.week .chip{font-size:13px;height:auto;border-top:0;border-left:4px solid}}
@@ -71,12 +86,13 @@ form{display:grid;gap:6px}
 </header>
 <main>
 <section id="hs" hidden>
-<h2>Horario semanal</h2>
-<p class="empty">Se repite cada semana en el calendario y desaparece en vacaciones y festivos.</p>
+<div class="row"><h2 class="grow">Mi horario</h2><button id="hp" aria-label="Semana anterior">‹</button><button id="h0">Hoy</button><button id="hx" aria-label="Semana siguiente">›</button></div>
+<p class="empty" id="hsub"></p>
 <div id="hgrid" style="overflow-x:auto"></div>
 <form id="hf">
 <div class="row"><label><input type="checkbox" class="hd" value="1"> Lun</label><label><input type="checkbox" class="hd" value="2"> Mar</label><label><input type="checkbox" class="hd" value="3"> Mié</label><label><input type="checkbox" class="hd" value="4"> Jue</label><label><input type="checkbox" class="hd" value="5"> Vie</label></div>
-<div class="row"><input id="ht" class="grow" placeholder="Materia" aria-label="Materia"><input id="hg" class="grow" list="groups" placeholder="Grupo" aria-label="Grupo"></div>
+<div class="row"><select id="hy" class="grow" aria-label="Tipo"></select></div>
+<div class="row"><input id="ht" class="grow" placeholder="Materia o actividad" aria-label="Materia"><input id="hg" class="grow" list="groups" placeholder="Grupo" aria-label="Grupo"></div>
 <div class="row"><label class="grow">Inicio <input id="hh" type="time"></label><label class="grow">Fin <input id="he" type="time"></label><input id="ha" class="grow" placeholder="Aula" aria-label="Aula"></div>
 <div class="row"><button class="pri grow" id="hsave">Añadir al horario</button><button type="button" id="hcancel" hidden>Cancelar</button><button type="button" id="hdel" hidden>Quitar</button></div>
 </form>
@@ -109,7 +125,7 @@ form{display:grid;gap:6px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const CATS={Clase:'#2f7de1',Examen:'#d9434e',Entrega:'#e08a00',Reunión:'#8b5cf6',Tutoría:'#0f9d8a',Guardia:'#c0527f',Vacaciones:'#16a34a',Festivo:'#ea6a2b',Otro:'#7a8793'};
+const CATS={Clase:'#2f7de1',Examen:'#d9434e',Entrega:'#e08a00',Reunión:'#8b5cf6',Tutoría:'#0f9d8a',Guardia:'#c0527f',Gestión:'#5b7fa8',Coordinación:'#6f86b8',Preparación:'#a8657f','Atención a familias':'#5ea64a',Patio:'#c9a800',Mediodía:'#c9a800',Excursión:'#d19a00',Vacaciones:'#16a34a',Festivo:'#ea6a2b',Otro:'#7a8793'};
 // PON AQUÍ LA URL DE TU APLICACIÓN WEB DE APPS SCRIPT (termina en /exec)
 const API='PEGA_AQUI_TU_URL';
 const empty=()=>({events:[],tasks:[],gone:[]});
@@ -132,7 +148,7 @@ const save=()=>{cache();render();sync()};
 const drop=(list,x)=>{data[list]=data[list].filter(i=>i!==x);data.gone.push(x.id)};
 const touch=x=>{x.p=Date.now()+Math.random()};
 const occ=k=>{const real=shown().filter(e=>on(e,k)),vac=real.some(e=>isVac(e.cat)),g=$('fg').value,wd=date(k).getDay();
- const cls=vac?[]:data.events.filter(e=>e.wd===wd&&(!g||e.group===g)).map(e=>({...e,date:k,cat:'Clase',virtual:true}));
+ const cls=vac?[]:data.events.filter(e=>e.wd===wd&&(!g||e.group===g)).map(e=>({...e,date:k,cat:CATS[e.type]?e.type:'Clase',virtual:true}));
  return[...real,...cls].sort((a,b)=>(a.start||'').localeCompare(b.start||''))};
 const shown=()=>data.events.filter(e=>!e.wd&&!$('fg').value||e.group===$('fg').value).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
 function reset(){edit=null;$('ef').reset();$('save').textContent='Añadir';$('cancel').hidden=true;toggleVac()}
@@ -209,20 +225,61 @@ $('file').onchange=async()=>{try{const d=JSON.parse(await $('file').files[0].tex
   data.events=d.events.map(fresh);data.tasks=d.tasks.map(fresh);reset();save()}}catch(e){alert('El archivo no es una copia válida.')}$('file').value=''};
 let hEdit=null;
 function hReset(){hEdit=null;$('hf').reset();$('hsave').textContent='Añadir al horario';$('hcancel').hidden=true;$('hdel').hidden=true}
-function hPick(e){hEdit=e;$('ht').value=e.title;$('hg').value=e.group||'';$('hh').value=e.start;$('he').value=e.end||'';$('ha').value=e.room||'';
+function hPick(e){hEdit=e;$('hy').value=e.type||'Clase';$('ht').value=e.title;$('hg').value=e.group||'';$('hh').value=e.start;$('he').value=e.end||'';$('ha').value=e.room||'';
  document.querySelectorAll('.hd').forEach(c=>c.checked=+c.value===e.wd);$('hsave').textContent='Guardar cambios';$('hcancel').hidden=false;$('hdel').hidden=false;$('ht').focus()}
+const TC={Clase:null,Guardia:'#8fe39a',Reunión:'#86a5c9',Gestión:'#86a5c9',Coordinación:'#a2b5d8','Atención a familias':'#a6d68f',Preparación:'#cda1bb',Patio:'#fbe04a',Mediodía:'#fbe04a',Excursión:'#ffe9b0',Otro:'#e3e6e8'};
+for(const t in TC)$('hy').add(new Option(t));
+const GP=['#bddbff','#e6d3ff','#ffc9c9','#ffe3a3','#c9f0d6','#ffd3ec','#cfe9f3','#e2e8a8'];
+const gcol=g=>{let s=0;for(const c of g||'')s=(s*31+c.charCodeAt(0))>>>0;return GP[s%GP.length]};
+const bcol=e=>TC[e.type||'Clase']||gcol(e.group||e.title);
+const tm=t=>{const[a,b]=t.split(':');return +a+(+b||0)/60};
+const hm=x=>{const h=Math.floor(x+1e-9);return h+':'+String(Math.round((x-h)*60)).padStart(2,'0')};
+const endOf=e=>e.end?tm(e.end):tm(e.start)+1;
+let hwk=key(new Date());
+function layout(list){const out=[];let cl=[],ends=[],cend=0;
+ const flush=()=>{cl.forEach(c=>c.lanes=ends.length);out.push(...cl);cl=[];ends=[]};
+ for(const e of list){const s=tm(e.start);if(cl.length&&s>=cend)flush();
+  let l=ends.findIndex(x=>x<=s);if(l<0){l=ends.length;ends.push(0)}
+  ends[l]=endOf(e);cend=cl.length?Math.max(cend,ends[l]):ends[l];cl.push({e,lane:l})}
+ flush();return out}
 function renderH(){
- const sl=data.events.filter(e=>e.wd),rows=[...new Set(sl.map(e=>e.start+'|'+(e.end||'')))].sort();
- const t=el('table'),hd=el('tr');hd.append(el('th',''),...['Lun','Mar','Mié','Jue','Vie'].map(d=>el('th',d)));t.append(hd);
- rows.forEach(r=>{const[s,en]=r.split('|'),tr=el('tr');tr.append(el('th',s+(en?' - '+en:'')));
-  for(let d=1;d<=5;d++){const td=el('td');
-   sl.filter(e=>e.wd===d&&e.start===s&&(e.end||'')===en).forEach(e=>{const b=btn([e.title,e.group,e.room].filter(Boolean).join(' · '),()=>hPick(e));b.className='chip';b.style.cssText='border:0;border-left:4px solid '+CATS.Clase+';white-space:normal;width:100%;text-align:left;margin-bottom:3px';td.append(b)});
-   tr.append(td)}
-  t.append(tr)});
- $('hgrid').replaceChildren(sl.length?t:el('p','Todavía no hay horario. Añade tu primera clase.','empty'))}
+ const sl=data.events.filter(e=>e.wd&&e.start);
+ const smin=sl.length?Math.min(...sl.map(e=>tm(e.start))):9,smax=sl.length?Math.max(...sl.map(endOf)):15;
+ const lo=Math.floor(smin),hi=Math.ceil(smax),H=56;
+ $('hsub').textContent=sl.length?'Jornada '+hm(smin)+' - '+hm(smax)+'. Se repite cada semana y se salta vacaciones y festivos.':'Se repite cada semana y se salta vacaciones y festivos.';
+ const mon=add(date(hwk),-(date(hwk).getDay()+6)%7),todayK=key(new Date()),days=[0,1,2,3,4].map(i=>add(mon,i));
+ const head=el('div','','hr');head.append(el('div',''));
+ days.forEach(d=>head.append(el('div',['Lu','Ma','Mi','Ju','Vi'][d.getDay()-1]+' '+d.getDate(),'hh'+(key(d)===todayK?' today':''))));
+ const body=el('div','','hr hb');body.style.setProperty('--H',H+'px');
+ const tl=el('div','','tl');tl.style.height=(hi-lo)*H+'px';
+ for(let t=lo;t<hi;t++){const s=el('span',t+':00');s.style.top=(t-lo)*H+2+'px';tl.append(s)}
+ body.append(tl);
+ const vs=shown();
+ days.forEach(d=>{const k=key(d),col=el('div','','col');col.style.height=(hi-lo)*H+'px';
+  const vac=vs.find(e=>on(e,k)&&isVac(e.cat));
+  if(vac)col.append(el('small',vac.title));
+  else layout(sl.filter(e=>e.wd===d.getDay()).sort((a,b)=>a.start.localeCompare(b.start))).forEach(({e,lane,lanes})=>{
+   const b=btn(null,()=>hPick(e));b.className='blk';b.title=e.start+(e.end?' - '+e.end:'');
+   b.style.top=(tm(e.start)-lo)*H+1+'px';b.style.height=(endOf(e)-tm(e.start))*H-2+'px';
+   b.style.left=lane/lanes*100+'%';b.style.width='calc('+100/lanes+'% - 2px)';b.style.background=bcol(e);
+   b.append(el('b',e.title),el('span',[e.group,e.room&&'Aula '+e.room].filter(Boolean).join(' · ')));col.append(b)});
+  if(vac)col.classList.add('vacd');
+  body.append(col)});
+ const now=new Date(),nt=now.getHours()+now.getMinutes()/60;
+ if(days.some(d=>key(d)===todayK)&&nt>=lo&&nt<=hi){const l=el('div','','now');l.style.top=(nt-lo)*H+'px';l.append(el('i',hm(nt)));body.append(l)}
+ const w=el('div','','hw');w.append(head,body);
+ const leg=el('div');
+ [...new Set(sl.map(e=>e.type||'Clase'))].forEach(t=>{if(t==='Clase')[...new Set(sl.filter(e=>!e.type||e.type==='Clase').map(e=>e.group||'Clase'))].forEach(g=>{const s=el('span',g,'lg');s.style.background=gcol(g==='Clase'?'':g);leg.append(s)});
+  else{const s=el('span',t,'lg');s.style.background=TC[t];leg.append(s)}});
+ $('hgrid').replaceChildren(sl.length?w:el('p','Todavía no hay horario. Añade tu primera clase abajo.','empty'),leg)}
+$('hp').onclick=()=>{hwk=key(add(date(hwk),-7));renderH()};
+$('hx').onclick=()=>{hwk=key(add(date(hwk),7));renderH()};
+$('h0').onclick=()=>{hwk=key(new Date());renderH()};
+setInterval(()=>{if(!$('hs').hidden)renderH()},60000);
 $('hf').onsubmit=ev=>{ev.preventDefault();
  const days=[...document.querySelectorAll('.hd:checked')].map(c=>+c.value);
- const v={title:$('ht').value.trim(),group:$('hg').value.trim(),start:$('hh').value,end:$('he').value,room:$('ha').value.trim()};
+ const v={type:$('hy').value,title:$('ht').value.trim(),group:$('hg').value.trim(),start:$('hh').value,end:$('he').value,room:$('ha').value.trim()};
+ if(!v.title&&v.type!=='Clase')v.title=v.type;
  if(!v.title||!v.start||!days.length)return alert('Pon la materia, la hora de inicio y al menos un día.');
  if(v.end&&v.end<v.start)return alert('La hora de fin es anterior a la de inicio.');
  if(hEdit){const x=data.events.find(i=>i.id===hEdit.id);if(x){Object.assign(x,v,{wd:days[0]});touch(x)}}
