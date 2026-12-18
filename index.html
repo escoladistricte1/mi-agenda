@@ -292,7 +292,9 @@ $('print').onclick=()=>print();
 const say=t=>$('msg').textContent=t;
 async function api(body){
  const r=await fetch(API,{method:'POST',body:JSON.stringify(body)});
- const j=await r.json();if(j.error)throw Error(j.error);return j}
+ const t=await r.text();let j;
+ try{j=JSON.parse(t)}catch(e){throw Error('Google ha respondido: '+t.replace(/<style[\s\S]*?<\/style>/g,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,220))}
+ if(j.error)throw Error(j.error);return j}
 async function sync(){
  if(!uid)return;if(busy){again=true;return}busy=true;const me=uid;
  try{
