@@ -30,6 +30,7 @@ section,aside{background:var(--paper);border-radius:14px;padding:14px;border-top
 .week .day{min-height:320px}
 .day.out{opacity:.45}.day.today span:first-child{font-weight:800;color:var(--acc)}
 .day.sel{box-shadow:0 0 0 2px var(--acc)}
+.day.vac{background:color-mix(in srgb,#16a34a 20%,var(--paper))}
 .chip{font-size:12px;border-left:4px solid;padding-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .week .chip{white-space:normal}
 @media(max-width:600px){.day{min-height:56px}.chip{font-size:0;height:4px;border-left:0;border-top:4px solid}.week.cal{grid-template-columns:1fr}.week b{display:none}.week .day{min-height:0}.week .chip{font-size:13px;height:auto;border-top:0;border-left:4px solid}}
@@ -68,7 +69,7 @@ form{display:grid;gap:6px}
 </header>
 <main>
 <section>
-<div class="row"><h2 class="grow" id="period"></h2><button id="vm">Mes</button><button id="vw">Semana</button><button id="prev" aria-label="Anterior">‹</button><button id="now">Hoy</button><button id="next" aria-label="Siguiente">›</button></div>
+<div class="row"><h2 class="grow" id="period"></h2><button id="vm">Mes</button><button id="vw">Semana</button><button id="vd">Día</button><button id="prev" aria-label="Anterior">‹</button><button id="now">Hoy</button><button id="next" aria-label="Siguiente">›</button></div>
 <div id="cal"></div>
 <ul id="found"></ul>
 </section>
@@ -81,6 +82,7 @@ form{display:grid;gap:6px}
 <div class="row"><label class="grow">Inicio <input id="eh" type="time"></label><label class="grow">Fin <input id="ee" type="time"></label></div>
 <input id="ea" placeholder="Aula" aria-label="Aula">
 <textarea id="en" rows="2" placeholder="Notas: páginas, material, deberes" aria-label="Notas"></textarea>
+<label id="ul" hidden>Hasta el (último día) <input id="eu" type="date"></label>
 <label id="rl">Repetir cada semana, total de semanas <input id="er" type="number" min="1" max="45" value="1" style="width:70px"></label>
 <div class="row"><button class="pri grow" id="save">Añadir</button><button type="button" id="cancel" hidden>Cancelar</button></div>
 </form>
@@ -94,9 +96,9 @@ form{display:grid;gap:6px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const CATS={Clase:'#2f7de1',Examen:'#d9434e',Entrega:'#e08a00',Reunión:'#8b5cf6',Tutoría:'#0f9d8a',Guardia:'#c0527f',Otro:'#7a8793'};
+const CATS={Clase:'#2f7de1',Examen:'#d9434e',Entrega:'#e08a00',Reunión:'#8b5cf6',Tutoría:'#0f9d8a',Guardia:'#c0527f',Vacaciones:'#16a34a',Festivo:'#ea6a2b',Otro:'#7a8793'};
 // PON AQUÍ LA URL DE TU APLICACIÓN WEB DE APPS SCRIPT (termina en /exec)
-const API='https://script.google.com/macros/s/AKfycbwvbo_RJbug6iAzspFJ5nDrKvfl1Mjxk5Ugoi24UorBp9SR_xkjLZ_KJhUjbptdDZiz/exec';
+const API='PEGA_AQUI_TU_URL';
 const empty=()=>({events:[],tasks:[],gone:[]});
 let data=empty(),uid=null,busy=false,again=false;
 let token=null;
@@ -106,6 +108,8 @@ const key=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padSt
 const date=k=>new Date(k+'T12:00');
 const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const fmt=(k,o)=>date(k).toLocaleDateString('es-ES',o);
+const isVac=c=>c==='Vacaciones'||c==='Festivo';
+const on=(e,k)=>e.date===k||(!!e.until&&k>=e.date&&k<=e.until);
 let sel=key(new Date()),view=date(sel),mode='month',edit=null;
 for(const c in CATS)$('ec').add(new Option(c));
 function el(t,text,cls){const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
@@ -115,11 +119,13 @@ const save=()=>{cache();render();sync()};
 const drop=(list,x)=>{data[list]=data[list].filter(i=>i!==x);data.gone.push(x.id)};
 const touch=x=>{x.p=Date.now()+Math.random()};
 const shown=()=>data.events.filter(e=>!$('fg').value||e.group===$('fg').value).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
-function reset(){edit=null;$('ef').reset();$('save').textContent='Añadir';$('cancel').hidden=true;$('rl').hidden=false}
+function reset(){edit=null;$('ef').reset();$('save').textContent='Añadir';$('cancel').hidden=true;toggleVac()}
+function toggleVac(){const v=isVac($('ec').value);$('ul').hidden=!v;$('rl').hidden=v||!!edit}
+function startEdit(ev){edit=ev;['t:title','c:cat','g:group','h:start','e:end','a:room','n:notes','u:until'].forEach(p=>{const[a,f]=p.split(':');$('e'+a).value=ev[f]||''});$('save').textContent='Guardar cambios';$('cancel').hidden=false;toggleVac();$('et').focus()}
 function go(k){sel=k;view=date(k);reset();render()}
 function row(ev,withDate){
  const li=el('li'),d=el('div',ev.title);d.style.borderColor=CATS[ev.cat]||CATS.Otro;
- d.append(el('small',[withDate&&fmt(ev.date),[ev.start,ev.end].filter(Boolean).join(' - '),ev.cat,ev.group,ev.room&&'Aula '+ev.room,ev.notes].filter(Boolean).join(', ')));
+ d.append(el('small',[withDate&&fmt(ev.date),ev.until&&ev.until>ev.date&&'hasta el '+fmt(ev.until),[ev.start,ev.end].filter(Boolean).join(' - '),ev.cat,ev.group,ev.room&&'Aula '+ev.room,ev.notes].filter(Boolean).join(', ')));
  li.append(d);return li}
 function render(){
  const groups=[...new Set(data.events.map(e=>e.group).filter(Boolean))].sort(),cur=$('fg').value;
@@ -127,22 +133,26 @@ function render(){
  $('groups').replaceChildren(...groups.map(g=>new Option(g)));
  const week=mode==='week';let first=week?new Date(view):new Date(view.getFullYear(),view.getMonth(),1,12);
  first=add(first,-(first.getDay()+6)%7);
- $('period').textContent=week?'Semana del '+fmt(key(first),{day:'numeric',month:'long',year:'numeric'}):view.toLocaleDateString('es-ES',{month:'long',year:'numeric'});
- $('vm').className=week?'':'on';$('vw').className=week?'on':'';
+ $('period').textContent=mode==='day'?fmt(sel,{weekday:'long',day:'numeric',month:'long',year:'numeric'}):week?'Semana del '+fmt(key(first),{day:'numeric',month:'long',year:'numeric'}):view.toLocaleDateString('es-ES',{month:'long',year:'numeric'});
+ $('vm').className=mode==='month'?'on':'';$('vw').className=week?'on':'';$('vd').className=mode==='day'?'on':'';
  const cal=$('cal');cal.className='cal'+(week?' week':'');
  cal.replaceChildren(...['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x=>el('b',x)));
  const all=shown();
  for(let i=0;i<(week?7:42);i++){
-  const d=add(first,i),k=key(d),b=btn(null,()=>go(k),fmt(k)),list=all.filter(e=>e.date===k),max=week?99:3;
-  b.className='day'+(!week&&d.getMonth()!==view.getMonth()?' out':'')+(k===key(new Date())?' today':'')+(k===sel?' sel':'');
+  const d=add(first,i),k=key(d),b=btn(null,()=>go(k),fmt(k)),list=all.filter(e=>on(e,k)),max=week?99:3;
+  b.className='day'+(list.some(e=>isVac(e.cat))?' vac':'')+(!week&&d.getMonth()!==view.getMonth()?' out':'')+(k===key(new Date())?' today':'')+(k===sel?' sel':'');
   b.append(el('span',d.getDate()));
   list.slice(0,max).forEach(e=>{const c=el('span',(e.start?e.start+' ':'')+e.title,'chip');c.style.borderColor=CATS[e.cat]||CATS.Otro;b.append(c)});
   if(list.length>max)b.append(el('small','+'+(list.length-max)));
   cal.append(b)}
+ if(mode==='day'){cal.className='';const ul=el('ul'),L=all.filter(e=>on(e,sel));
+  if(!L.length)ul.append(el('li','Día libre.','empty'));
+  L.forEach(ev=>{const li=row(ev),t=el('b',ev.start?ev.start+(ev.end?' - '+ev.end:''):'Todo el día');t.style.minWidth='90px';li.prepend(t);ul.append(li)});
+  cal.replaceChildren(ul)}
  $('title').textContent=fmt(sel,{weekday:'long',day:'numeric',month:'long'});
- const today=all.filter(e=>e.date===sel);
+ const today=all.filter(e=>on(e,sel));
  $('events').replaceChildren(...today.map(ev=>{const li=row(ev);
-  li.append(btn('✎',()=>{edit=ev;['t:title','c:cat','g:group','h:start','e:end','a:room','n:notes'].forEach(p=>{const[a,f]=p.split(':');$('e'+a).value=ev[f]||''});$('save').textContent='Guardar cambios';$('cancel').hidden=false;$('rl').hidden=true;$('et').focus()},'Editar'),
+  li.append(btn('✎',()=>startEdit(ev),'Editar'),
   btn('✕',()=>{if(confirm('¿Borrar "'+ev.title+'"?')){drop('events',ev);reset();save()}},'Borrar'));return li}));
  if(!today.length)$('events').append(el('li','Nada apuntado. Añade lo que necesites abajo.','empty'));
  const task=(t,withDate)=>{const li=el('li'),c=el('input');c.type='checkbox';c.checked=t.done;c.ariaLabel=t.title;c.onchange=()=>{t.done=c.checked;touch(t);save()};
@@ -156,15 +166,18 @@ function render(){
  if(q&&!res.length)$('found').append(el('li','Sin resultados.','empty'));
 }
 $('ef').onsubmit=e=>{e.preventDefault();
- const v={title:$('et').value.trim(),cat:$('ec').value,group:$('eg').value.trim(),start:$('eh').value,end:$('ee').value,room:$('ea').value.trim(),notes:$('en').value.trim()};
+ const v={title:$('et').value.trim(),cat:$('ec').value,group:$('eg').value.trim(),start:$('eh').value,end:$('ee').value,room:$('ea').value.trim(),notes:$('en').value.trim(),until:isVac($('ec').value)?$('eu').value:''};
  if(!v.title)return;
  if(v.start&&v.end&&v.end<v.start)return alert('La hora de fin es anterior a la de inicio.');
- if(edit){const x=data.events.find(i=>i.id===edit.id);if(x){Object.assign(x,v);touch(x)}}else for(let i=0;i<Math.min(+$('er').value||1,45);i++)data.events.push({...v,date:key(add(date(sel),i*7)),id:uuid(),p:Date.now()});
+ if(v.until&&v.until<(edit?edit.date:sel))return alert('La fecha final es anterior a la de inicio.');
+ if(edit){const x=data.events.find(i=>i.id===edit.id);if(x){Object.assign(x,v);touch(x)}}else for(let i=0;i<(isVac(v.cat)?1:Math.min(+$('er').value||1,45));i++)data.events.push({...v,date:key(add(date(sel),i*7)),id:uuid(),p:Date.now()});
  reset();save()};
 $('tf').onsubmit=e=>{e.preventDefault();const t=$('tt').value.trim();if(t)data.tasks.push({title:t,date:sel,done:false,id:uuid(),p:Date.now()});$('tt').value='';save()};
-const move=n=>{view=mode==='week'?add(view,7*n):new Date(view.getFullYear(),view.getMonth()+n,1,12);render()};
+const move=n=>{if(mode==='day'){sel=key(add(date(sel),n));view=date(sel);reset();return render()}view=mode==='week'?add(view,7*n):new Date(view.getFullYear(),view.getMonth()+n,1,12);render()};
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('now').onclick=()=>go(key(new Date()));$('cancel').onclick=reset;
-$('vm').onclick=()=>{mode='month';render()};$('vw').onclick=()=>{mode='week';view=date(sel);render()};
+$('vm').onclick=()=>{mode='month';render()};$('vd').onclick=()=>{mode='day';view=date(sel);render()};
+$('ec').onchange=toggleVac;
+$('vw').onclick=()=>{mode='week';view=date(sel);render()};
 $('q').oninput=$('fg').onchange=render;
 function theme(t){document.documentElement.dataset.theme=t;$('theme').textContent=t==='dark'?'Tema claro':'Tema oscuro'}
 theme(store.get('tema')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
