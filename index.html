@@ -34,12 +34,16 @@ section,aside{background:var(--paper);border-radius:14px;padding:14px;border-top
 table{width:100%;border-collapse:collapse;table-layout:fixed;min-width:560px}
 td,th{border:1px solid var(--line);padding:4px;vertical-align:top;font-size:13px}
 .hw{min-width:560px}
-.hr{display:grid;grid-template-columns:48px repeat(5,minmax(0,1fr))}
+.hr{display:grid;grid-template-columns:78px repeat(5,minmax(0,1fr))}
 .hb{position:relative}
 .hh{text-align:center;padding:6px 0;font-weight:600;border-bottom:1px solid var(--line)}
 .hh.today{color:var(--acc)}
 .tl{position:relative;font-size:12px;color:var(--soft);background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% var(--H)}
 .tl .rl{position:absolute;left:0;right:0;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.tl .rl{font-size:11px;text-align:center}
+.tl .rl b{font-size:12px;color:var(--ink)}
+details{margin-top:10px}
+#frbox{display:grid;gap:6px;margin-top:8px}
 .gc label{display:flex;gap:4px;align-items:center}
 .gc input{padding:0;width:34px;height:26px}
 .col{position:relative;border-left:1px solid var(--line);background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% var(--H)}
@@ -94,6 +98,7 @@ form{display:grid;gap:6px}
 <p class="empty" id="hsub"></p>
 <div id="hgrid" style="overflow-x:auto"></div>
 <div id="gcol" class="row gc"></div>
+<details id="frd"><summary>Franjas del día (1ª hora, patio, 2ª hora…)</summary><div id="frbox"></div></details>
 <form id="hf">
 <div class="row"><label><input type="checkbox" class="hd" value="1"> Lun</label><label><input type="checkbox" class="hd" value="2"> Mar</label><label><input type="checkbox" class="hd" value="3"> Mié</label><label><input type="checkbox" class="hd" value="4"> Jue</label><label><input type="checkbox" class="hd" value="5"> Vie</label></div>
 <div class="row"><select id="hy" class="grow" aria-label="Tipo"></select></div>
@@ -153,16 +158,16 @@ const save=()=>{cache();render();sync()};
 const drop=(list,x)=>{data[list]=data[list].filter(i=>i!==x);data.gone.push(x.id)};
 const touch=x=>{x.p=Date.now()+Math.random()};
 const occ=k=>{const real=shown().filter(e=>on(e,k)),vac=real.some(e=>isVac(e.cat)),g=$('fg').value,wd=date(k).getDay();
- const cls=vac?[]:data.events.filter(e=>e.wd===wd&&(!g||e.group===g)).map(e=>({...e,date:k,cat:CATS[e.type]?e.type:'Clase',virtual:true}));
+ const cls=vac?[]:data.events.filter(e=>e.wd===wd&&(!g||e.group===g)).map(e=>({...e,date:k,cat:CATS[e.type]?e.type:'Clase',fr:frLabel(e),virtual:true}));
  return[...real,...cls].sort((a,b)=>(a.start||'').localeCompare(b.start||''))};
-const shown=()=>data.events.filter(e=>!e.wd&&!e.gc&&!$('fg').value||e.group===$('fg').value).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+const shown=()=>data.events.filter(e=>!e.wd&&!e.gc&&!e.fr&&!$('fg').value||e.group===$('fg').value).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
 function reset(){edit=null;$('ef').reset();$('save').textContent='Añadir';$('cancel').hidden=true;toggleVac()}
 function toggleVac(){const v=isVac($('ec').value);$('ul').hidden=!v;$('rl').hidden=v||!!edit}
 function startEdit(ev){edit=ev;['t:title','c:cat','g:group','h:start','e:end','a:room','n:notes','u:until'].forEach(p=>{const[a,f]=p.split(':');$('e'+a).value=ev[f]||''});$('save').textContent='Guardar cambios';$('cancel').hidden=false;toggleVac();$('et').focus()}
 function go(k){sel=k;view=date(k);reset();render()}
 function row(ev,withDate){
  const li=el('li'),d=el('div',ev.title);d.style.borderColor=CATS[ev.cat]||CATS.Otro;
- d.append(el('small',[withDate&&fmt(ev.date),ev.until&&ev.until>ev.date&&'hasta el '+fmt(ev.until),[ev.start,ev.end].filter(Boolean).join(' - '),ev.cat,ev.group,ev.room&&'Aula '+ev.room,ev.notes].filter(Boolean).join(', ')));
+ d.append(el('small',[withDate&&fmt(ev.date),ev.until&&ev.until>ev.date&&'hasta el '+fmt(ev.until),ev.virtual&&ev.fr,[ev.start,ev.end].filter(Boolean).join(' - '),ev.cat,ev.group,ev.room&&'Aula '+ev.room,ev.notes].filter(Boolean).join(', ')));
  li.append(d);return li}
 function render(){
  const groups=[...new Set(data.events.map(e=>e.group).filter(Boolean))].sort(),cur=$('fg').value;
@@ -176,11 +181,12 @@ function render(){
  cal.replaceChildren(...['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x=>el('b',x)));
  const all=shown();
  for(let i=0;i<(week?7:42);i++){
-  const d=add(first,i),k=key(d),b=btn(null,()=>go(k),fmt(k)),list=occ(k),max=week?99:3;
+  const d=add(first,i),k=key(d),b=btn(null,()=>go(k),fmt(k)),full=occ(k),list=week?full:full.filter(e=>!e.virtual),nv=full.length-list.length,max=week?99:3;
   b.className='day'+(list.some(e=>isVac(e.cat))?' vac':'')+(!week&&d.getMonth()!==view.getMonth()?' out':'')+(k===key(new Date())?' today':'')+(k===sel?' sel':'');
   b.append(el('span',d.getDate()));
   list.slice(0,max).forEach(e=>{const c=el('span',(e.start?e.start+' ':'')+e.title,'chip');c.style.borderColor=CATS[e.cat]||CATS.Otro;b.append(c)});
   if(list.length>max)b.append(el('small','+'+(list.length-max)));
+  if(nv)b.append(el('small',nv+' del horario'));
   cal.append(b)}
  if(mode==='day'){cal.className='';const ul=el('ul'),L=occ(sel);
   if(!L.length)ul.append(el('li','Día libre.','empty'));
@@ -223,7 +229,7 @@ $('theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?
 $('exp').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='agenda-'+key(new Date())+'.json';a.click()};
 $('imp').onclick=()=>$('file').click();
 $('file').onchange=async()=>{try{const d=JSON.parse(await $('file').files[0].text());
- if(!Array.isArray(d.events)||!Array.isArray(d.tasks)||![...d.events,...d.tasks].every(x=>x&&typeof x.title==='string'&&(x.wd||x.gc||/^\d{4}-\d\d-\d\d$/.test(x.date))))throw 0;
+ if(!Array.isArray(d.events)||!Array.isArray(d.tasks)||![...d.events,...d.tasks].every(x=>x&&typeof x.title==='string'&&(x.wd||x.gc||x.fr||/^\d{4}-\d\d-\d\d$/.test(x.date))))throw 0;
  if(confirm('Se reemplazará la agenda actual. ¿Continuar?')){
   data.gone.push(...[...data.events,...data.tasks].map(x=>x.id));
   const fresh=x=>({...x,id:uuid(),p:Date.now()});
@@ -249,7 +255,30 @@ function layout(list){const out=[];let cl=[],ends=[],cend=0;
   let l=ends.findIndex(x=>x<=s);if(l<0){l=ends.length;ends.push(0)}
   ends[l]=endOf(e);cend=cl.length?Math.max(cend,ends[l]):ends[l];cl.push({e,lane:l})}
  flush();return out}
+const DEF=[['1ª hora','08:00','09:00'],['2ª hora','09:00','10:00'],['3ª hora','10:00','11:00'],['Patio','11:00','11:30'],['4ª hora','11:30','12:30'],['5ª hora','12:30','13:30'],['6ª hora','13:30','14:30']].map(([name,start,end])=>({name,start,end}));
+const getFr=()=>{const it=data.events.find(e=>e.fr);return it&&it.list&&it.list.length?it.list:DEF};
+const frLabel=e=>{const n=getFr().filter(f=>tm(f.start)>=tm(e.start)-1e-6&&tm(f.end)<=endOf(e)+1e-6).map(f=>f.name);return n.length>1?n[0]+' - '+n[n.length-1]:n[0]||''};
+function setFr(l){const it=data.events.find(e=>e.fr);if(it){it.list=l;touch(it)}else data.events.push({id:uuid(),fr:1,title:'Franjas',list:l,p:Date.now()})}
+let frD=null;
+function initFr(){frD=getFr().map(f=>({...f}));drawFr()}
+function drawFr(){
+ const add=el('div','','row');add.append(btn('Añadir franja',()=>{frD.push({name:'',start:'',end:''});drawFr()}),btn('Guardar franjas',saveFr));
+ $('frbox').replaceChildren(...frD.map((f,i)=>{const r=el('div','','row'),n=el('input'),a=el('input'),b=el('input');
+  n.value=f.name;n.placeholder='Nombre (1ª hora)';n.className='grow';n.oninput=()=>f.name=n.value;
+  a.type=b.type='time';a.value=f.start;b.value=f.end;a.oninput=()=>f.start=a.value;b.oninput=()=>f.end=b.value;
+  r.append(n,a,b,btn('✕',()=>{frD.splice(i,1);drawFr()},'Quitar franja'));return r}),add)}
+function saveFr(){
+ const l=frD.filter(f=>f.name||f.start||f.end);
+ if(!l.length||l.some(f=>!f.name||!f.start||!f.end||f.end<=f.start))return alert('Cada franja necesita nombre, hora de inicio y una hora de fin posterior.');
+ l.sort((a,b)=>a.start.localeCompare(b.start));setFr(l);save();initFr()}
+$('frd').ontoggle=()=>{if($('frd').open)initFr()};
+function clearH(){data.events.filter(e=>e.wd||e.gc).forEach(e=>drop('events',e))}
+function dedupe(){const seen=new Set();let ch=false;
+ for(const e of data.events.slice()){if(!e.wd)continue;const k=[e.wd,e.start,e.end,e.type,e.title,e.group,e.room].join('|');if(seen.has(k)){drop('events',e);ch=true}else seen.add(k)}
+ return ch}
 function loadExample(){
+ if(data.events.some(e=>e.wd)){if(!confirm('Ya hay un horario. ¿Reemplazarlo por el ejemplo?'))return;clearH()}
+ setFr([['1ª hora','09:00','10:00'],['2ª hora','10:00','11:00'],['Patio','11:00','11:30'],['3ª hora','11:30','12:30'],['Mediodía','12:30','15:00'],['4ª hora','15:00','15:30'],['5ª hora','15:30','16:30']].map(([name,start,end])=>({name,start,end})));
  const S=(days,type,title,group,s,e)=>days.forEach(wd=>data.events.push({id:uuid(),p:Date.now(),wd,type,title,group,start:s,end:e,room:''}));
  const all=[1,2,3,4,5];
  S([2],'Clase','Castellano','6C','9:00','10:00');S([3],'Clase','Castellano','6B','9:00','10:00');S([4,5],'Guardia','Guardia','','9:00','10:00');
@@ -266,7 +295,8 @@ function cells(col,wd,bs,H){for(let i=0;i<bs.length-1;i++){const b=btn(null,()=>
 function hCell(wd,s,e){hReset();document.querySelectorAll('.hd').forEach(c=>c.checked=+c.value===wd);$('hh').value=hm(s).padStart(5,'0');$('he').value=hm(e).padStart(5,'0');$('ht').scrollIntoView({block:'center'});$('ht').focus()}
 function renderH(){
  const sl=data.events.filter(e=>e.wd&&e.start);
- const bs=[...new Set([...sl.flatMap(e=>[Math.round(tm(e.start)*60)/60,Math.round(endOf(e)*60)/60]),...[9,10,11,12,13,14,15,16].filter(t=>!sl.some(e=>tm(e.start)<t&&t<endOf(e)))])].sort((a,b)=>a-b);
+ const fr=getFr(),r60=x=>Math.round(x*60)/60,frb=fr.flatMap(f=>[r60(tm(f.start)),r60(tm(f.end))]);
+ const bs=[...new Set([...sl.flatMap(e=>[r60(tm(e.start)),r60(endOf(e))]),...frb.filter(t=>!sl.some(e=>tm(e.start)<t-1e-6&&t<endOf(e)-1e-6))])].sort((a,b)=>a-b);
  const ix=t=>bs.findIndex(x=>Math.abs(x-t)<1e-6),H=48,n=bs.length-1;
  $('hsub').textContent=(sl.length?'Jornada '+hm(bs[0])+' - '+hm(bs[n])+'. Pulsa una clase para editarla o una casilla vacía para añadir. ':'Pulsa una casilla para añadir tu primera clase. ')+'Se repite cada semana y se salta vacaciones y festivos.';
  const mon=add(date(hwk),-(date(hwk).getDay()+6)%7),todayK=key(new Date()),days=[0,1,2,3,4].map(i=>add(mon,i));
@@ -274,7 +304,8 @@ function renderH(){
  days.forEach(d=>head.append(el('div',['Lu','Ma','Mi','Ju','Vi'][d.getDay()-1]+' '+d.getDate(),'hh'+(key(d)===todayK?' today':''))));
  const body=el('div','','hr hb');body.style.setProperty('--H',H+'px');
  const tl=el('div','','tl');tl.style.height=n*H+'px';
- for(let i=0;i<n;i++){const r=el('div','','rl');r.style.top=i*H+'px';r.style.height=H+'px';r.append(el('span',hm(bs[i])),el('span',hm(bs[i+1])));tl.append(r)}
+ for(let i=0;i<n;i++){const r=el('div','','rl');r.style.top=i*H+'px';r.style.height=H+'px';const f=fr.find(f=>Math.abs(tm(f.start)-bs[i])<1e-6&&Math.abs(tm(f.end)-bs[i+1])<1e-6);
+  if(f)r.append(el('b',f.name),el('span',hm(bs[i])+'-'+hm(bs[i+1])));else r.append(el('span',hm(bs[i])),el('span',hm(bs[i+1])));tl.append(r)}
  body.append(tl);
  const vs=shown();
  days.forEach(d=>{const k=key(d),col=el('div','','col');col.style.height=n*H+'px';
@@ -294,7 +325,7 @@ function renderH(){
  const groups=[...new Set(sl.filter(e=>(e.type||'Clase')==='Clase'&&e.group).map(e=>e.group))].sort();
  [...new Set(sl.map(e=>e.type||'Clase'))].forEach(t=>{if(t!=='Clase')chip(t,TC[t])});
  groups.forEach(g=>chip(g,gcol(g)));
- if(!sl.length)leg.append(btn('Cargar un horario de ejemplo',loadExample));
+ {const x=sl.length?btn('Borrar todo el horario',()=>{if(confirm('¿Borrar todas las clases del horario?')){clearH();save()}}):btn('Cargar un horario de ejemplo',loadExample);x.style.marginTop='10px';leg.append(x)}
  $('hgrid').replaceChildren(w,leg);
  $('gcol').replaceChildren(...(groups.length?[el('small','Colores de los grupos:')]:[]),...groups.map(g=>{
   const l=el('label',g),c=el('input');c.type='color';c.value=gcol(g);c.ariaLabel='Color del grupo '+g;
@@ -336,7 +367,7 @@ async function sync(){
   if(uid!==me)return;
   for(const k of['events','tasks']){const local=data[k].filter(x=>x.p),skip=new Set([...data.gone,...local.map(x=>x.id)]);
    data[k]=[...rows.filter(r=>r.kind===k&&!skip.has(r.id)).map(r=>r.data),...local]}
-  cache();render();$('state').textContent='Sincronizado';
+  if(dedupe())again=true;cache();render();$('state').textContent='Sincronizado';
  }catch(e){
   if(e.message==='SESSION'){session(null);say('La sesión ha caducado. Vuelve a entrar.')}
   else $('state').textContent='Sin conexión: guardado en este dispositivo'}
@@ -346,7 +377,7 @@ function session(s){
  const id=s?s.email:null;token=s?s.token:null;$('auth').hidden=!!id;$('app').hidden=!id;
  if(s)store.set('sesion',JSON.stringify(s));else try{localStorage.removeItem('sesion')}catch(e){}
  if(id===uid)return;uid=id;data=empty();reset();
- if(id){try{data=JSON.parse(store.get('agendaProfe:'+id))||data}catch(e){}render();sync()}
+ if(id){try{data=JSON.parse(store.get('agendaProfe:'+id))||data}catch(e){}dedupe();cache();render();sync()}
 }
 async function enter(action){
  if(!$('af').reportValidity())return;say('Un momento…');
